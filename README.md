@@ -64,6 +64,11 @@ but backup is unavailable. Optional sunrise/sunset pin-kind attributes are omitt
 watch advertises both the upstream timeline capability and the new fork backup capability;
 this also limits those optional attributes on upstream firmware.
 
+### Fork firmware based on PebbleOS 4.48.3
+
+Update the app before the watch. This firmware sends a new battery report layout, which older app
+versions discard. Battery reports from earlier fork firmware are still read.
+
 To build locally, copy `androidApp/src/google-services-dummy.json` to
 `androidApp/src/google-services.json`, then run `./gradlew :androidApp:assembleDebug`. iOS builds
 require macOS, Xcode, CocoaPods, and a physical device for watch connectivity.

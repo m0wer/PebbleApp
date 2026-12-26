@@ -45,7 +45,7 @@ object NativeAnalyticsHeartbeatParser {
 
         fun parse(): NativeAnalyticsHeartbeat {
             val version = u8()
-            require(version == 3 || version == 4 || version == 5)
+            require(version in 3..6)
             val timestamp = u64()
             skip(20) // BUILD_ID_EXPECTED_LEN
 
@@ -72,8 +72,9 @@ object NativeAnalyticsHeartbeatParser {
 
             val cpuRunning = scaledUnsigned()
             repeat(3) { scaledUnsigned() }
-            u32() // sifli_ipc_not_idle_count
-            val taskCpu = List(10) { scaledUnsigned() }
+            if (version < 6) u32() // sifli_ipc_not_idle_count
+            // Version 6 dropped the pulse task, reported before the idle task
+            val taskCpu = List(10) { task -> if (version >= 6 && task == 8) 0 else scaledUnsigned() }
 
             repeat(4) { u32() } // accelerometer metrics
             repeat(3) { u32() }
@@ -87,6 +88,7 @@ object NativeAnalyticsHeartbeatParser {
 
             u32() // pfs_space_free_kb
             repeat(2) { u32() } // flash metrics
+            if (version >= 6) u32() // ram_used_ms
 
             repeat(2) { u32() } // BLE advertising timers
             val intervalMinTime = u32()
@@ -109,10 +111,11 @@ object NativeAnalyticsHeartbeatParser {
             u32() // drv_init_fail_flags
             val socMin = scaledUnsigned()
             u32() // touch_gated_touchdown_count
+            if (version >= 6) repeat(3) { u32() } // display and touch driver metrics
             val current = if (version >= 4) i32() else 0
-            val currentAvg = if (version == 5) i32() else 0
-            val currentPeak = if (version == 5) i32() else 0
-            val currentSampleCount = if (version == 5) u32() else 0L
+            val currentAvg = if (version >= 5) i32() else 0
+            val currentPeak = if (version >= 5) i32() else 0
+            val currentSampleCount = if (version >= 5) u32() else 0L
 
             require(offset == bytes.size)
             return NativeAnalyticsHeartbeat(
