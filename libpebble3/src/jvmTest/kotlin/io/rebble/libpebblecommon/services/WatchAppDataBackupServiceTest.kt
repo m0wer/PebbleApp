@@ -6,11 +6,13 @@ import io.rebble.libpebblecommon.packets.WatchAppDataBackupRequest
 import io.rebble.libpebblecommon.packets.WatchAppDataBackupResponse
 import io.rebble.libpebblecommon.packets.WatchAppDataBackupStatus
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 class WatchAppDataBackupServiceTest {
@@ -152,6 +154,45 @@ class WatchAppDataBackupServiceTest {
         val puts = sent.filter { command(it) == WatchAppDataBackupCommand.PUT_RECORD }
         assertEquals(listOf(0u, 1u, 0u), puts.map { uintAt(it.payload.get(), 0) })
         assertEquals(listOf(1u, 9u, 2u), puts.map { uintAt(it.payload.get(), 4) })
+    }
+
+    @Test
+    fun `restore waits for the watch to copy a large store`() = runTest {
+        var finished = false
+        val handler = TestPebbleProtocolHandler { packet ->
+            val request = packet as WatchAppDataBackupRequest
+            when (command(request)) {
+                WatchAppDataBackupCommand.OPEN_IMPORT ->
+                    receivePacket(response(request, WatchAppDataBackupStatus.OK, 3u))
+
+                WatchAppDataBackupCommand.COMMIT_STORE -> {
+                    delay(60.seconds)
+                    receivePacket(response(request))
+                }
+
+                WatchAppDataBackupCommand.FINISH_IMPORT -> {
+                    finished = true
+                    receivePacket(response(request))
+                }
+
+                else -> receivePacket(response(request))
+            }
+        }
+        val service = WatchAppDataBackupService(handler)
+        service.init(true)
+
+        service.restore(
+            WatchAppDataBackup(
+                listOf(
+                    WatchAppDataBackupStore(
+                        Uuid.parse("00112233-4455-6677-8899-aabbccddeeff"),
+                        listOf(WatchAppDataBackupRecord(1u, ubyteArrayOf(1u))),
+                    ),
+                ),
+            ),
+        )
+
+        assertTrue(finished)
     }
 
     @Test

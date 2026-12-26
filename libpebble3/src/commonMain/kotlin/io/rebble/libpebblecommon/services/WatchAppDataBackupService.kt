@@ -108,7 +108,8 @@ class WatchAppDataBackupService(
                         },
                     ).requireEmptyPayload()
                 }
-                request(WatchAppDataBackupCommand.COMMIT_STORE, transactionId).requireEmptyPayload()
+                request(WatchAppDataBackupCommand.COMMIT_STORE, transactionId, timeout = COMMIT_TIMEOUT)
+                    .requireEmptyPayload()
             }
             request(WatchAppDataBackupCommand.FINISH_IMPORT, transactionId).requireEmptyPayload()
         } catch (error: Exception) {
@@ -235,10 +236,11 @@ class WatchAppDataBackupService(
         command: WatchAppDataBackupCommand,
         transactionId: UInt,
         payload: UByteArray = ubyteArrayOf(),
+        timeout: Duration = NORMAL_TIMEOUT,
     ): WatchAppDataBackupResponse {
         val requestId = allocateRequestId()
         val request = WatchAppDataBackupRequest(command, requestId, transactionId, payload)
-        val response = withTimeout(NORMAL_TIMEOUT) {
+        val response = withTimeout(timeout) {
             coroutineScope {
                 val awaitedResponse = async(start = CoroutineStart.UNDISPATCHED) {
                     protocolHandler.inboundMessages
@@ -412,6 +414,8 @@ class WatchAppDataBackupService(
     private companion object {
         val OPEN_TIMEOUT: Duration = 35.seconds
         val NORMAL_TIMEOUT: Duration = 10.seconds
+        // The watch copies the whole store before it answers
+        val COMMIT_TIMEOUT: Duration = 65.seconds
         val CANCEL_SEND_TIMEOUT: Duration = 1.seconds
         const val MAX_VALUE_LENGTH = 256
         const val MAX_STORE_BYTES = 1024L * 1024L
